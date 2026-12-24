@@ -1,0 +1,32 @@
+name: mirror-weights
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/mirror.yml']
+permissions:
+  contents: write
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install huggingface_hub
+      - name: Download weights
+        run: |
+          python - <<'EOF'
+          from huggingface_hub import snapshot_download
+          snapshot_download('Lykon/dreamshaper-8', local_dir='model/base', allow_patterns=[
+              'model_index.json', 'scheduler/*', 'tokenizer/*',
+              'text_encoder/config.json', 'text_encoder/model.fp16.safetensors',
+              'unet/config.json', 'unet/diffusion_pytorch_model.fp16.safetensors'])
+          snapshot_download('madebyollin/taesd', local_dir='model/taesd', allow_patterns=['config.json', 'diffusion_pytorch_model.safetensors'])
+          snapshot_download('latent-consistency/lcm-lora-sdv1-5', local_dir='model/lcm', allow_patterns=['pytorch_lora_weights.safetensors', 'README.md'])
+          EOF
+          rm -rf model/*/.cache
+      - name: Pack and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -cf - model | split -b 1900M - model.tar.part-
+          sha256sum model.tar.part-* > SHA256SUMS
+          gh release create weights-v1 model.tar.part-* SHA256SUMS --title 'Weights v1' --notes 'Unmodified copies of Lykon/dreamshaper-8 (CreativeML OpenRAIL-M), madebyollin/taesd (MIT) and latent-consistency/lcm-lora-sdv1-5 (OpenRAIL++). Use is subject to those licenses.'
