@@ -5,11 +5,17 @@ on:
     paths: ['.github/workflows/mirror.yml']
 permissions:
   contents: write
+concurrency:
+  group: mirror
+  cancel-in-progress: true
 jobs:
   mirror:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: pip install huggingface_hub
       - name: Download weights
         run: |
@@ -28,5 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tar -cf - model | split -b 1900M - model.tar.part-
+          pip download torch --no-deps --index-url https://download.pytorch.org/whl/cpu -d wheels
           sha256sum model.tar.part-* > SHA256SUMS
-          gh release create weights-v1 model.tar.part-* SHA256SUMS --title 'Weights v1' --notes 'Unmodified copies of Lykon/dreamshaper-8 (CreativeML OpenRAIL-M), madebyollin/taesd (MIT) and latent-consistency/lcm-lora-sdv1-5 (OpenRAIL++). Use is subject to those licenses.'
+          gh release delete weights-v1 --yes --cleanup-tag || true
+          gh release create weights-v1 model.tar.part-* wheels/*.whl SHA256SUMS --title 'Weights v1' --notes 'Unmodified copies of Lykon/dreamshaper-8 (CreativeML OpenRAIL-M), madebyollin/taesd (MIT), latent-consistency/lcm-lora-sdv1-5 (OpenRAIL++) and the PyTorch CPU wheel (BSD). Use is subject to those licenses.'
